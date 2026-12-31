@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+cache/
+*.pyc
+practice_players.json
+.DS_Store

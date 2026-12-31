@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>操盘啦交易练习</title>
+<script src="/static/echarts.min.js"></script>   <!-- 本地伺服: cdnjs走代理时灵时不灵, 11/22用户K线消失根因 -->
+<style>
+:root{--bg:#070a0f;--panel:#12161e;--panel2:#161b26;--line:#232a36;--line2:#2c3542;--tx:#e8ecf2;--mut:#8a93a3;
+      --up:#f87171;--dn:#34d399;--gold:#d4a24e;--gold2:#e3b869;--acc:#58a6ff}
+*{box-sizing:border-box}
+::selection{background:rgba(212,162,78,.28)}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#2c3542;border-radius:5px}
+body{margin:0;background:radial-gradient(1200px 500px at 50% -80px,#141a26 0%,var(--bg) 70%);
+     color:var(--tx);font:14px/1.5 -apple-system,"PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:14px 16px 40px}
+.brand{display:flex;align-items:center;gap:9px;color:var(--gold);font-weight:700;
+       letter-spacing:2px;font-size:13px;margin:0 0 6px}
+.brand::before{content:'';width:9px;height:9px;border-radius:2px;
+               background:linear-gradient(135deg,#e3b869,#b8863b);box-shadow:0 0 10px rgba(212,162,78,.45)}
+h1{font-size:18px;margin:0 0 4px;
+   background:linear-gradient(120deg,#e3b869,#d4a24e 60%);-webkit-background-clip:text;
+   background-clip:text;color:transparent;font-weight:800;letter-spacing:.5px}
+.sub{color:var(--mut);font-size:12px;margin-bottom:10px}
+/* 状态栏 */
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.stat .c{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+        border-top-color:#333d4e;border-radius:9px;padding:9px 12px;transition:border-color .15s}
+.stat .c:hover{border-color:var(--line2)}
+.stat .t{font-size:11px;color:var(--mut)}
+.stat .v{font-size:16px;font-weight:600;margin-top:2px}
+/* 图表 */
+#chart{width:100%;height:430px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+/* 操作区 */
+.ops{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px;align-items:center}
+button{font-size:14px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);
+       background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--tx);cursor:pointer;transition:.15s}
+button:hover:not(:disabled){border-color:var(--gold);color:var(--gold2)}
+button:active{transform:scale(.97)}
+.b-buy{border-color:var(--up);color:var(--up);font-weight:600}
+.b-sell{border-color:var(--dn);color:var(--dn);font-weight:600}
+.b-adv{border-color:var(--acc);color:var(--acc);font-weight:700;min-width:130px}
+.b-rev{border-color:var(--gold);color:var(--gold)}
+button:disabled{opacity:.35;cursor:not-allowed}
+#log{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;
+     max-height:130px;overflow:auto;font-size:12px;color:var(--mut);white-space:pre-line}
+.log-ok{color:var(--gold)} .log-bad{color:var(--up)}
+/* 揭晓面板 */
+#reveal{display:none;margin-top:14px}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:10px 0}
+.tag{display:inline-block;font-size:12px;padding:1px 10px;border-radius:10px;background:#1f2733;color:var(--mut);margin-right:6px}
+.grade{font-size:44px;font-weight:800;line-height:1}
+.a-up{color:var(--up)} .a-dn{color:var(--dn)} .a-fl{color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:12px;margin-top:8px}
+th,td{border:1px solid var(--line);padding:4px 8px;text-align:left}
+th{color:var(--mut);font-weight:500}
+#chart2{width:100%;height:430px;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-top:10px}
+.hint{color:var(--mut);font-size:12px;margin:6px 0}
+.hist{margin-top:16px}
+.hist li{margin:2px 0}
+@media(max-width:720px){
+  #chart, #chart2 {height:300px}
+  .stat{grid-template-columns:1fr 1fr}
+  .stat .v{font-size:15px}
+  /* 按钮网格化: 2列大触控目标(44px+), 跳过占整行 */
+  .ops{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ops button{width:100%;padding:13px 6px;font-size:15px}
+  .b-adv{grid-column:span 2}
+  /* 表格横滚(揭晓明细窄屏放不下) */
+  #r-trades,.hist{overflow-x:auto}
+  #r-trades table{font-size:12px;min-width:280px}
+  body{font-size:14px}
+  .hint{font-size:13px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">操盘啦交易练习</div>
+  <h1>双盲K线交易练习</h1>
+  <div class="sub">随机票 + 随机历史起点，隐去名称/代码/日期。前60根K线已铺开，逐根推进做决策。
+    12/11改：<b style="color:var(--gold)">尾盘成交</b>——看完当天K线，看好尾盘买、走坏尾盘卖，按<b style="color:var(--gold)">当根收盘价</b>即时成交。A股规则：T+1（今买次日尾盘可卖）、一字涨停买不进、换手板尾盘可买模拟打板；一字跌停卖不出、换手跌停尾盘可卖。初始资金 100 万。<span id="cum" style="color:var(--gold2,#e3b869);font-size:12px;margin-left:8px"></span></div>
+
+  <div class="stat">
+    <div class="c"><div class="t">现金</div><div class="v" id="s-cash">—</div></div>
+    <div class="c"><div class="t">持仓(可卖)</div><div class="v" id="s-pos">—</div></div>
+    <div class="c"><div class="t">持仓市值</div><div class="v" id="s-mv">—</div></div>
+    <div class="c"><div class="t">总资产</div><div class="v" id="s-eq">—</div></div>
+    <div class="c"><div class="t">盈亏%</div><div class="v" id="s-pnl">—</div></div>
+    <div class="c"><div class="t">T+1冻结</div><div class="v" id="s-pend">0</div></div>
+    <div class="c"><div class="t">进度</div><div class="v" id="s-prog">—</div></div>
+  </div>
+
+  <div id="chart"></div>
+
+  <div class="ops">
+    <button class="b-buy" onclick="act('buy',0.5)">买入·半仓</button>
+    <button class="b-buy" onclick="act('buy',1.0)">买入·全仓</button>
+    <button class="b-sell" onclick="act('sell',0.5)">卖出·半仓</button>
+    <button class="b-sell" onclick="act('sell',1.0)">清仓卖出</button>
+    <button class="b-adv" id="btn-adv" onclick="nextBar()">跳过</button>
+    <button class="b-rev" id="btn-rev" onclick="confirmReveal()">揭晓并结算</button>
+    <div style="flex-basis:100%"></div>
+    <button onclick="confirmNewGame()" style="grid-column:span 2">换一局(重抽)</button>
+  </div>
+  <div class="hint" id="hint">先点击「换一局(重抽)」开始。</div>
+  <div id="log"></div>
+
+  <div id="reveal">
+    <h1 style="margin-top:8px">揭晓 <span id="r-name" style="font-size:20px"></span>
+      <span class="tag" id="r-code"></span><span class="tag" id="r-date"></span></h1>
+    <div class="rgrid">
+      <div class="c" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px">
+        <div class="t" style="font-size:11px;color:var(--mut)">评级</div><div class="grade" id="r-grade">-</div>
+        <div style="font-size:12px;color:var(--mut)" id="r-remark"></div></div>
+      <div class="c" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px">
+        <div class="t" style="font-size:11px;color:var(--mut)">收益率 / 基准(买入持有)</div>
+        <div class="v" style="font-size:20px;font-weight:700" id="r-ret">-</div></div>
+      <div class="c" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px">
+        <div class="t" style="font-size:11px;color:var(--mut)">超额 / 最大回撤</div>
+        <div class="v" style="font-size:20px;font-weight:700" id="r-alpha">-</div></div>
+      <div class="c" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px">
+        <div class="t" style="font-size:11px;color:var(--mut)">卖出笔数</div>
+        <div class="v" style="font-size:20px;font-weight:700" id="r-nt">-</div></div>
+    </div>
+    <div id="r-trades"></div>
+    <div style="margin-top:16px"><button class="b-adv" onclick="newGame()">▶ 下一局(资金结转)</button></div>
+    <div id="chart2"></div>
+    <div class="hist"><h3 style="font-size:14px">历史战绩(本机)</h3><ul class="hist" id="r-hist" style="font-size:12px;color:var(--mut);padding-left:18px;margin:6px 0"></ul></div>
+    <button class="b-adv" onclick="newGame()">再来一局</button>
+  </div>
+</div>
+
+<script>
+const UP='#e5484d', DN='#2fbf71';
+let S=null, R=null, chart=null, chart2=null;
+
+function lbl(i,ctx){ return i<ctx ? `T-${ctx-1-i}` : `T+${i-ctx+1}`; }
+function toast(msg, ok){ const d=document.getElementById('log');
+  d.innerHTML += `\n<span class="${ok?'log-ok':(ok===null?'':'log-bad')}">${msg}</span>`; d.scrollTop=d.scrollHeight; }
+
+function draw(el, bars, ctx, trades, dates, zoom_last){
+  // 12/05 可见窗口: 根数=容器宽÷13px(夹[25,zoom_last]), 随推进滑动保留最新N根——
+  // 解决越玩K线越挤越小; startValue/endValue按索引定位(11/22误用百分比曾全图挤左, 勿改回)
+  const fit = Math.max(25, Math.floor(el.clientWidth / 13));
+  const win = Math.min(fit, zoom_last || fit, bars.length);
+  const dz = [{type:'inside', xAxisIndex:[0,1]}];
+  if (win < bars.length){ dz[0].startValue = bars.length - win; dz[0].endValue = bars.length - 1; }
+  const cs = {ups:UP, dns:DN, border:UP, borderDoji:DN};
+  const candles = bars.map(b=>[b.o, b.c, b.l, b.h]);
+  const vols = bars.map((b,i)=>({value:b.v, itemStyle:{color: b.c>=b.o?UP:DN, opacity:.7}}));
+  // MA5/MA10
+  const ma=(n)=>bars.map((_,i)=> i<n?null : Math.round(bars.slice(i-n+1,i+1).reduce((s,b)=>s+b.c,0)/n*100)/100);
+  const marks = (trades||[]).map(t=>({
+    coord:[t.idx, t.side==='buy'? bars[t.idx].l*0.985 : bars[t.idx].h*1.015],
+    symbol: t.side==='buy'?'triangle':'path://M0,0L10,0L5,10Z',
+    symbolRotate: t.side==='buy'?0:180,
+    symbolSize:13, itemStyle:{color: t.side==='buy'?UP:DN},
+    label:{show:true, formatter:t.side==='buy'?'B':'S', position:t.side==='buy'?'bottom':'top',
+           fontSize:12, fontWeight:700, distance:6,
+           textShadowColor:'#0e1117', textShadowBlur:4}
+  }));
+  return {
+    backgroundColor:'transparent', animation:false,
+    tooltip:{trigger:'axis', axisPointer:{type:'cross'},
+      formatter(ps){ const i=ps[0].dataIndex, b=bars[i];
+        let s=(dates? dates[i] : lbl(i,ctx)) + `<br>开 ${b.o} 收 ${b.c} 高 ${b.h} 低 ${b.l}`;
+        ps.forEach(p=>{ if(p.seriesName!=='K线'&&p.seriesName!=='成交量') s+=`<br>${p.marker}${p.seriesName} ${p.value??'-'}`;});
+        return s; }},
+    axisPointer:{link:[{xAxisIndex:'all'}]},
+    legend:{data:['5日均线','10日均线'],textStyle:{color:'#8b949e',fontSize:11},
+            top:2,left:70,itemWidth:14,itemHeight:3},
+    grid:[{left:52,right:16,top:28,height:'60%'},{left:52,right:16,top:'74%',height:'20%'}],
+    xAxis:[{type:'category',data:bars.map((_,i)=>i),gridIndex:0,
+      axisLabel:{color:'#8b949e',interval:(idx)=>+idx%5===0,fontSize:10,
+                 formatter:(v)=> dates ? dates[+v] : lbl(+v,ctx)},
+      axisLine:{lineStyle:{color:'#2a3139'}},axisTick:{show:false}},
+     {type:'category',data:bars.map((_,i)=>i),gridIndex:1,axisLabel:{show:false},axisTick:{show:false},axisLine:{show:false}}],
+    yAxis:[{scale:true,gridIndex:0,splitLine:{lineStyle:{color:'#1c232d'}},axisLabel:{color:'#8b949e',fontSize:10}},
+     {gridIndex:1,splitLine:{show:false},axisLabel:{show:false}}],
+    // 12/05: 窗口滑动(见draw顶部), inside缩放保留——滚轮/双指可回看全部历史
+    dataZoom: dz,
+    series:[
+      {name:'K线',type:'candlestick',data:candles,xAxisIndex:0,yAxisIndex:0,
+       itemStyle:{color:UP,color0:DN,borderColor:UP,borderColor0:DN},
+       markPoint:{symbolSize:1,data:marks}},
+      {name:'5日均线',type:'line',data:ma(5),xAxisIndex:0,yAxisIndex:0,showSymbol:false,
+       lineStyle:{width:1,color:'#e3b341'}},
+      {name:'10日均线',type:'line',data:ma(10),xAxisIndex:0,yAxisIndex:0,showSymbol:false,
+       lineStyle:{width:1,color:'#58a6ff'}},
+      {name:'成交量',type:'bar',data:vols,xAxisIndex:1,yAxisIndex:1}
+    ]
+  };
+}
+
+function render(){
+  const b=S.bars, last=b[b.length-1];
+  document.getElementById('s-cash').textContent=S.cash.toLocaleString();
+  const mv=S.shares*last.c;
+  document.getElementById('s-pos').textContent=`${S.shares} (可卖${S.avail})`;
+  document.getElementById('s-mv').textContent=Math.round(mv).toLocaleString();
+  document.getElementById('s-eq').textContent=Math.round(S.cash+mv).toLocaleString();
+  const pnl=(S.cash+mv)/(S.equity0||1000000)-1;   // 基准=本局起始权益(12/08资金跨局)
+  const cumEl=document.getElementById('cum');
+  if(cumEl){ const eq=S.cash+mv; const cr=(eq/1000000-1)*100;
+    cumEl.textContent='账户权益 '+Math.round(eq).toLocaleString()+' · 跨局累计 '+(cr>0?'+':'')+cr.toFixed(2)+'% ('+(cr>0?'+':'')+((eq-1000000)/10000).toFixed(1)+'万)'; }
+  const pnlEl=document.getElementById('s-pnl');
+  pnlEl.textContent=(pnl>0?'+':'')+(pnl*100).toFixed(2)+'% ('+(pnl>0?'+':'')+(pnl*(S.equity0||1000000)/10000).toFixed(1)+'万)';
+  pnlEl.style.color=pnl>0?'#e5484d':(pnl<0?'#2fbf71':'#e6e6e6');
+  document.getElementById('s-pend').textContent=S.frozen? String(S.frozen):'0';
+  const played=Math.max(0,S.cursor-(S.ctx-1));
+  document.getElementById('s-prog').textContent=`${played}/${S.play_until-S.ctx} 根`;
+  const done=played>=S.play_until-S.ctx;
+  document.getElementById('btn-adv').disabled=done;
+  if(done && !S.done && !S._auto_reveal){ S._auto_reveal=true; setTimeout(reveal, 600); }   // 30根做完自动揭晓(12/08用户定)
+  chart.clear();   // 多局/多次setOption合并会残留状态, 全量重置
+  chart.setOption(draw(document.getElementById('chart'), b, S.ctx, S.trades || [], null, 40));
+  if(S.fill){ toast(S.fill.msg, S.fill.ok); S.fill=null; }
+}
+
+async function api(url, body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):'{}'});
+  return r.json();
+}
+
+function confirmReveal(){
+  if(!confirm('确认揭晓并结算？')) return;
+  reveal();
+}
+function confirmNewGame(){
+  if(!confirm('确认换一局？当前进度将丢弃')) return;
+  newGame();
+}
+
+async function newGame(){
+  document.getElementById('reveal').style.display='none';
+  document.getElementById('log').innerHTML='';
+  document.getElementById('hint').textContent='抽取中…(首次会拉K线, 稍等几秒)';
+  const r=await api('/api/new');
+  if(!r.ok){ document.getElementById('hint').textContent=r.msg; return; }
+  S=r; document.getElementById('hint').textContent='双盲进行中: 不知道是哪只票、哪段历史。';
+  render();
+}
+
+async function act(side, ratio){
+  if(!S||S.done) return;
+  const r=await api('/api/action',{side,ratio});
+  if(!r.ok){ toast(r.msg); return; }
+  if(r.fill && !r.fill.ok){ toast(r.fill.msg); return; }   // 封死拒单: 停在当日自行调整
+  if(r.fill){ toast(r.fill.msg); }
+  await nextBar();   // 尾盘成交后自动推进到下一根(明日K线)
+}
+
+async function nextBar(){
+  if(!S||S.done) return;
+  const r=await api('/api/next');
+  if(!r.ok){ toast(r.msg,null); return; }
+  S=r; render();
+}
+
+async function reveal(){
+  const r=await api('/api/finish');
+  if(!r.ok){ toast(r.msg,null); return; }
+  R=r;
+  document.getElementById('reveal').style.display='block';
+  document.getElementById('r-name').textContent=r.name;
+  document.getElementById('r-code').textContent=r.ts_code;
+  document.getElementById('r-date').textContent=`${r.d0.slice(0,4)}-${r.d0.slice(4,6)}-${r.d0.slice(6,8)} ~ ${r.d1.slice(0,4)}-${r.d1.slice(4,6)}-${r.d1.slice(6,8)}`;
+  document.getElementById('r-grade').textContent=r.grade;
+  document.getElementById('r-remark').textContent=r.remark;
+  const cls=v=> v>0?'a-up':(v<0?'a-dn':'a-fl');
+  document.getElementById('r-ret').innerHTML=`<span class="${cls(r.ret)}">${r.ret>0?'+':''}${r.ret}%</span> <span style="font-size:12px;color:var(--mut)">${r.pnl_amt>0?'+':''}${(r.pnl_amt/10000).toFixed(1)}万 · vs ${r.bench>0?'+':''}${r.bench}%</span>`;
+  document.getElementById('r-alpha').innerHTML=`<span class="${cls(r.alpha)}">${r.alpha>0?'+':''}${r.alpha}%</span> <span style="font-size:12px;color:var(--mut)">回撤 ${r.mdd}%</span>`;
+  document.getElementById('r-nt').textContent=r.n_trades;
+  document.getElementById('r-trades').innerHTML = r.per_trade.length? `<table><tr><th>决策点</th><th>买卖间隔涨跌</th><th>股数</th></tr>`+
+    r.per_trade.map(t=>`<tr><td>T+${t.idx-S.ctx+1}</td><td class="${cls(t.pnl)}">${t.pnl>0?'+':''}${t.pnl}%</td><td>${t.shares}</td></tr>`).join('')+`</table>`:'<div class="hint">本次没有卖出动作(空仓/持有到底)</div>';
+  const dates=r.bars_all.map(b=>`${b.d.slice(4,6)}/${b.d.slice(6,8)}`);
+  // 容器已display:block后再init/resize, 尺寸才正确
+  if(!chart2) chart2 = echarts.init(document.getElementById('chart2'));
+  else chart2.resize();
+  chart2.clear();
+  chart2.setOption(draw(document.getElementById('chart2'), r.bars_all.slice(0,r.cursor+1), S.ctx, r.trades, dates, 45));
+  // 历史
+  try{ const h=JSON.parse(localStorage.getItem('practice_hist')||'[]');
+    h.unshift({d:new Date().toLocaleDateString(), name:r.name, ret:r.ret, bench:r.bench, grade:r.grade});
+    localStorage.setItem('practice_hist', JSON.stringify(h.slice(0,30)));
+    document.getElementById('r-hist').innerHTML=h.slice(0,10).map(x=>
+      `<li>${x.d} ${x.name} <span class="${cls(x.ret)}">${x.ret>0?'+':''}${x.ret}%</span> (基准${x.bench>0?'+':''}${x.bench}%) ${x.grade}</li>`).join('');
+  }catch(e){}
+  document.getElementById('reveal').scrollIntoView({behavior:'smooth'});
+}
+
+window.addEventListener('resize',()=>{chart&&chart.resize();chart2&&chart2.resize();});
+chart=echarts.init(document.getElementById('chart'));
+// chart2 不在此init(顶部已let声明): 对display:none容器init会拿到错误尺寸(11/22揭晓图挤左根因), 延迟到揭晓时再init
+newGame();   // 11/22用户: 进页面直接开一局, 不用手动点
+// ?autoplay=测试钩子: 自动打完一局并揭晓(也用于无头截图自证)
+async function autoplay(){
+  await newGame(); await act('buy',0.5); await act('sell',1.0);
+  for(let i=0;i<30;i++) await nextBar();
+  await reveal();
+}
+if(location.search.indexOf('autoplay')>=0) autoplay();
+</script>
+</body>
+</html>
